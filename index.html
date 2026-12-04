@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แดชบอร์ดติดตามโครงการและงบประมาณ | Project & Budget Dashboard</title>
+    
+    <!-- Google Fonts: Prompt & Sarabun สำหรับภาษาไทยที่สวยงามและอ่านง่าย -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js สำหรับสร้างกราฟแบบ Interactive -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- SheetJS (xlsx) สำหรับอ่านไฟล์ Excel (.xlsx, .xls) และ CSV -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'Sarabun', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* ปรับแต่ง Scrollbar ให้ดูสะอาดตา */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-indigo-100 selection:text-indigo-700">
+
+    <!-- แถบแจ้งเตือน (Toast Notification) แทนการใช้ alert() -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ส่วนหัวของเว็บไซต์ (Header & Data Import Actions) -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <!-- โลโก้และชื่อแดชบอร์ด -->
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-200 shrink-0">
+                        <i class="fa-solid fa-chart-pie text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">ระบบติดตามโครงการและงบประมาณ</h1>
+                            <span id="dataSourceBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                ข้อมูลตัวอย่าง
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-500">สรุปภาพรวมงบประมาณ ความคืบหน้า สถานะงาน และพื้นที่ดำเนินโครงการ</p>
+                    </div>
+                </div>
+
+                <!-- ปุ่มจัดการข้อมูล (Import / Google Sheet / Template) -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                    <!-- ปุ่มอัปโหลดไฟล์ CSV / Excel -->
+                    <label for="fileUploadInput" class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 active:scale-[0.98] transition shadow-sm shadow-indigo-200">
+                        <i class="fa-solid fa-file-import"></i>
+                        <span>อัปโหลด CSV / Excel</span>
+                    </label>
+                    <input type="file" id="fileUploadInput" accept=".csv, .xlsx, .xls" class="hidden" onchange="handleFileUpload(event)">
+
+                    <!-- ปุ่มเชื่อมต่อ Google Sheet / วางข้อมูล -->
+                    <button onclick="openImportModal()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 active:scale-[0.98] transition shadow-sm shadow-emerald-200">
+                        <i class="fa-brands fa-google-drive"></i>
+                        <span>เชื่อม Google Sheet / วางข้อมูล</span>
+                    </button>
+
+                    <!-- ปุ่มดาวน์โหลดไฟล์ตัวอย่าง (Sample CSV) -->
+                    <button onclick="downloadSampleCSV()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 active:scale-[0.98] transition" title="ดาวน์โหลดไฟล์ต้นแบบเพื่อนำไปใส่ใน Google Sheet">
+                        <i class="fa-solid fa-download text-slate-500"></i>
+                        <span class="hidden sm:inline">ไฟล์ตัวอย่าง (CSV)</span>
+                        <span class="sm:hidden">ตัวอย่าง</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- เนื้อหาหลัก (Main Content) -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 1. การ์ดสรุปยอดรวม (KPI Summary Cards) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+            <!-- Card 1: งบประมาณรวมทั้งหมด & เบิกจ่ายจริง -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-slate-500">งบประมาณรวมทั้งหมด</p>
+                        <h2 id="kpiTotalBudget" class="text-2xl font-bold text-slate-900 mt-1">฿0</h2>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-sack-dollar text-lg"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100">
+                    <div class="flex items-center justify-between text-xs mb-1.5">
+                        <span class="text-slate-500">เบิกจ่ายจริง: <strong id="kpiActualSpent" class="text-slate-700">฿0</strong></span>
+                        <span id="kpiSpentPercentBadge" class="font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                        <div id="kpiSpentBar" class="bg-indigo-600 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 2: ความคืบหน้าเฉลี่ยรวมทุกโครงการ -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-slate-500">ความคืบหน้าเฉลี่ยรวม</p>
+                        <h2 id="kpiAvgProgress" class="text-2xl font-bold text-slate-900 mt-1">0.0%</h2>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-bars-progress text-lg"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100">
+                    <div class="flex items-center justify-between text-xs mb-1.5">
+                        <span class="text-slate-500">ภาพรวมผลการดำเนินงาน</span>
+                        <span id="kpiProgressLabel" class="font-medium text-sky-700">ตามแผนงาน</span>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                        <div id="kpiProgressBar" class="bg-gradient-to-r from-sky-500 to-indigo-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 3: งานแล้วเสร็จ (Completed Projects) -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-slate-500">โครงการที่แล้วเสร็จ</p>
+                        <div class="flex items-baseline gap-2 mt-1">
+                            <h2 id="kpiCompletedCount" class="text-2xl font-bold text-emerald-600">0</h2>
+                            <span class="text-sm text-slate-500">/ <span id="kpiTotalCount">0</span> โครงการ</span>
+                        </div>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-circle-check text-lg"></i>
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span class="text-slate-500">อัตราความสำเร็จ (Completion Rate)</span>
+                    <span id="kpiCompletionRate" class="font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">0%</span>
+                </div>
+            </div>
+
+            <!-- Card 4: กำลังดำเนินการ & ล่าช้า/รอดำเนินการ -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-start justify-between">
+                    <div>
+                        <p class="text-sm font-medium text-slate-500">สถานะงานที่ยังไม่เสร็จ</p>
+                        <div class="flex items-center gap-3 mt-1">
+                            <div>
+                                <span id="kpiInProgressCount" class="text-2xl font-bold text-amber-500">0</span>
+                                <span class="text-xs text-slate-500 block">กำลังดำเนินการ</span>
+                            </div>
+                            <div class="h-8 w-px bg-slate-200"></div>
+                            <div>
+                                <span id="kpiDelayedPendingCount" class="text-2xl font-bold text-rose-600">0</span>
+                                <span class="text-xs text-slate-500 block">ล่าช้า / รอดำเนินการ</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span>ล่าช้า: <strong id="kpiDelayedOnly" class="text-rose-600">0</strong></span>
+                    <span>รอดำเนินการ: <strong id="kpiPendingOnly" class="text-slate-700">0</strong></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. กราฟวิเคราะห์ข้อมูลแบบ Interactive (Charts Section) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- กราฟโดนัท: สัดส่วนแยกตามสถานะของงาน -->
+            <div class="lg:col-span-5 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">สัดส่วนแยกตามสถานะของงาน</h3>
+                        <p class="text-xs text-slate-500">คลิกที่ชิ้นส่วนกราฟเพื่อกรองข้อมูลตามสถานะได้ทันที</p>
+                    </div>
+                    <span class="text-xs font-medium text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg">
+                        <i class="fa-solid fa-hand-pointer mr-1"></i>Interactive
+                    </span>
+                </div>
+                <div class="relative flex-1 min-h-[260px] flex items-center justify-center">
+                    <canvas id="statusChart"></canvas>
+                </div>
+            </div>
+
+            <!-- กราฟแท่ง: เปรียบเทียบงบประมาณและความคืบหน้า แยกตามพื้นที่โครงการ -->
+            <div class="lg:col-span-7 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">งบประมาณและความคืบหน้าแยกตามพื้นที่</h3>
+                        <p class="text-xs text-slate-500">เปรียบเทียบงบประมาณจัดสรร เบิกจ่ายจริง (บาท) และความคืบหน้าเฉลี่ย (%)</p>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs">
+                        <span class="inline-flex items-center gap-1 text-slate-600"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-500 inline-block"></span> งบประมาณ</span>
+                        <span class="inline-flex items-center gap-1 text-slate-600"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> เบิกจ่ายจริง</span>
+                    </div>
+                </div>
+                <div class="relative flex-1 min-h-[260px]">
+                    <canvas id="regionChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. ระบบค้นหา ตัวกรอง และตารางรายละเอียดข้อมูลโครงการ -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <!-- แถบควบคุมการค้นหาและตัวกรอง (Search & Filters Toolbar) -->
+            <div class="p-5 border-b border-slate-200 bg-slate-50/50 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <i class="fa-solid fa-table-list text-indigo-600"></i>
+                            <span>รายละเอียดข้อมูลโครงการ</span>
+                            <span id="filteredCountBadge" class="text-xs font-semibold bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full">0 รายการ</span>
+                        </h3>
+                    </div>
+                    
+                    <!-- ปุ่ม Export CSV -->
+                    <button onclick="exportFilteredCSV()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-medium bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:text-indigo-600 active:scale-[0.98] transition shadow-xs">
+                        <i class="fa-solid fa-file-export text-emerald-600"></i>
+                        <span>ส่งออกข้อมูลที่กรอง (CSV)</span>
+                    </button>
+                </div>
+
+                <!-- ช่องค้นหาและ Dropdown ตัวกรอง -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                    <!-- ช่องค้นหาแบบเรียลไทม์ -->
+                    <div class="lg:col-span-5 relative">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </div>
+                        <input type="text" id="searchInput" oninput="applyFilters()" placeholder="ค้นหาชื่อโครงการ, รหัส, ผู้รับผิดชอบ หรือพื้นที่..." 
+                            class="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                    </div>
+
+                    <!-- ตัวกรองสถานะของงาน -->
+                    <div class="lg:col-span-3">
+                        <select id="statusFilter" onchange="applyFilters()" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                            <option value="ALL">สถานะงาน: ทั้งหมด</option>
+                            <option value="แล้วเสร็จ">แล้วเสร็จ</option>
+                            <option value="กำลังดำเนินการ">กำลังดำเนินการ</option>
+                            <option value="รอดำเนินการ">รอดำเนินการ</option>
+                            <option value="ล่าช้า">ล่าช้า</option>
+                        </select>
+                    </div>
+
+                    <!-- ตัวกรองพื้นที่โครงการ -->
+                    <div class="lg:col-span-3">
+                        <select id="regionFilter" onchange="applyFilters()" class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                            <option value="ALL">พื้นที่โครงการ: ทั้งหมด</option>
+                            <!-- ตัวเลือกพื้นที่โครงการจะถูกสร้างอัตโนมัติตามข้อมูลจริง -->
+                        </select>
+                    </div>
+
+                    <!-- ปุ่มล้างตัวกรอง (Reset) -->
+                    <div class="lg:col-span-1">
+                        <button onclick="resetFilters()" title="ล้างตัวกรองทั้งหมด" class="w-full h-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-slate-200/70 text-slate-700 hover:bg-slate-300/80 active:scale-[0.98] transition">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span class="lg:hidden">ล้างตัวกรอง</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ตารางแสดงข้อมูล (Responsive Table) -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                            <th class="py-3.5 px-4 whitespace-nowrap">รหัสโครงการ</th>
+                            <th class="py-3.5 px-4 min-w-[240px]">ชื่อโครงการ</th>
+                            <th class="py-3.5 px-4 whitespace-nowrap">พื้นที่โครงการ</th>
+                            <th class="py-3.5 px-4 whitespace-nowrap text-right cursor-pointer hover:text-indigo-600 select-none group" onclick="toggleSort('budget')">
+                                <div class="inline-flex items-center justify-end gap-1">
+                                    <span>งบประมาณ (บาท)</span>
+                                    <i id="sortIcon-budget" class="fa-solid fa-sort text-slate-400 group-hover:text-indigo-600"></i>
+                                </div>
+                            </th>
+                            <th class="py-3.5 px-4 whitespace-nowrap text-right cursor-pointer hover:text-indigo-600 select-none group" onclick="toggleSort('spent')">
+                                <div class="inline-flex items-center justify-end gap-1">
+                                    <span>เบิกจ่ายจริง (บาท)</span>
+                                    <i id="sortIcon-spent" class="fa-solid fa-sort text-slate-400 group-hover:text-indigo-600"></i>
+                                </div>
+                            </th>
+                            <th class="py-3.5 px-4 whitespace-nowrap min-w-[150px] cursor-pointer hover:text-indigo-600 select-none group" onclick="toggleSort('progress')">
+                                <div class="inline-flex items-center gap-1">
+                                    <span>ความคืบหน้า</span>
+                                    <i id="sortIcon-progress" class="fa-solid fa-sort text-slate-400 group-hover:text-indigo-600"></i>
+                                </div>
+                            </th>
+                            <th class="py-3.5 px-4 whitespace-nowrap text-center">สถานะงาน</th>
+                            <th class="py-3.5 px-4 whitespace-nowrap">ผู้รับผิดชอบ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="projectTableBody" class="divide-y divide-slate-100 text-sm text-slate-700">
+                        <!-- แถวข้อมูลจะถูกเรนเดอร์ด้วย JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- กรณีไม่พบข้อมูลที่ค้นหา -->
+            <div id="emptyState" class="hidden py-12 px-4 text-center">
+                <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                    <i class="fa-solid fa-folder-open text-2xl"></i>
+                </div>
+                <h4 class="text-base font-semibold text-slate-800">ไม่พบข้อมูลโครงการที่ตรงกับเงื่อนไข</h4>
+                <p class="text-sm text-slate-500 mt-1">ลองเปลี่ยนคำค้นหา หรือกดปุ่มล้างตัวกรองเพื่อดูข้อมูลทั้งหมด</p>
+                <button onclick="resetFilters()" class="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>แสดงข้อมูลทั้งหมด</span>
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- หน้าต่าง Modal สำหรับเชื่อมต่อ Google Sheet หรือวางข้อมูล CSV/ตาราง -->
+    <div id="importModal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="flex items-end sm:items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <!-- พื้นหลังเบลอ -->
+            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" onclick="closeImportModal()"></div>
+
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+
+            <!-- กล่องเนื้อหา Modal -->
+            <div class="relative inline-block align-bottom bg-white rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-2xl w-full border border-slate-200">
+                <div class="bg-white px-6 pt-5 pb-4 sm:p-6">
+                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                                <i class="fa-solid fa-table"></i>
+                            </div>
+                            <h3 class="text-lg font-bold text-slate-900" id="modal-title">นำเข้าข้อมูลจาก Google Sheet หรือวางข้อมูลตาราง</h3>
+                        </div>
+                        <button onclick="closeImportModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition">
+                            <i class="fa-solid fa-xmark text-lg"></i>
+                        </button>
+                    </div>
+
+                    <!-- แท็บสลับวิธีการนำเข้า -->
+                    <div class="flex gap-2 mt-4 p-1 bg-slate-100 rounded-xl">
+                        <button id="tabBtnGsheet" onclick="switchImportTab('gsheet')" class="flex-1 py-2 px-3 rounded-lg text-sm font-medium bg-white text-indigo-600 shadow-xs transition">
+                            <i class="fa-brands fa-google-drive mr-1.5"></i>ลิงก์ Google Sheet
+                        </button>
+                        <button id="tabBtnPaste" onclick="switchImportTab('paste')" class="flex-1 py-2 px-3 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 transition">
+                            <i class="fa-solid fa-paste mr-1.5"></i>คัดลอกตารางมาวาง (Paste)
+                        </button>
+                    </div>
+
+                    <!-- แท็บ 1: เชื่อมต่อลิงก์ Google Sheet -->
+                    <div id="tabContentGsheet" class="mt-4 space-y-4">
+                        <div class="bg-blue-50/80 border border-blue-200 rounded-xl p-3.5 text-xs text-blue-800 space-y-1.5">
+                            <p class="font-semibold flex items-center gap-1.5"><i class="fa-solid fa-circle-info text-blue-600"></i> วิธีนำลิงก์ Google Sheet มาใช้งาน:</p>
+                            <ol class="list-decimal list-inside space-y-1 text-blue-700">
+                                <li>เปิดไฟล์ Google Sheet ของคุณ (ต้องมีหัวคอลัมน์ เช่น รหัสโครงการ, ชื่อโครงการ, พื้นที่, งบประมาณ, เบิกจ่ายจริง, ความคืบหน้า, สถานะ, ผู้รับผิดชอบ)</li>
+                                <li>ไปที่เมนู <strong>ไฟล์ (File) &gt; แชร์ (Share) &gt; เผยแพร่ไปยังเว็บ (Publish to web)</strong> เลือกเป็นรูปแบบ <strong>CSV</strong> แล้วคัดลอกลิงก์ หรือตั้งค่าแชร์เป็น <em>"ทุกคนที่มีลิงก์สามารถดูได้"</em> แล้ววางลิงก์ Google Sheet ด้านล่างได้เลย</li>
+                            </ol>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">วางลิงก์ Google Sheet URL ที่นี่:</label>
+                            <input type="url" id="googleSheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/..." 
+                                class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500">
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-2">
+                            <button onclick="closeImportModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ยกเลิก</button>
+                            <button id="btnFetchGsheet" onclick="fetchGoogleSheetData()" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-sm">
+                                <i class="fa-solid fa-cloud-arrow-down"></i>
+                                <span>ดึงข้อมูลเข้าแดชบอร์ด</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- แท็บ 2: วางข้อมูลจาก Excel / Google Sheet โดยตรง -->
+                    <div id="tabContentPaste" class="hidden mt-4 space-y-4">
+                        <p class="text-xs text-slate-600">
+                            คลุมดำข้อมูลใน <strong>Google Sheet หรือ Excel</strong> (รวมแถวหัวตาราง) กดคัดลอก (Ctrl+C / Cmd+C) แล้วนำมาวางในช่องด้านล่างนี้ได้ทันที:
+                        </p>
+                        <textarea id="pasteDataTextarea" rows="7" placeholder="รหัสโครงการ	ชื่อโครงการ	พื้นที่โครงการ	งบประมาณ	เบิกจ่ายจริง	ความคืบหน้า	สถานะ	ผู้รับผิดชอบ&#10;PRJ-001	โครงการพัฒนาระบบน้ำ...	ภาคเหนือ	2500000	2500000	100	แล้วเสร็จ	นายสมชาย ใจดี" 
+                            class="w-full p-3 border border-slate-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"></textarea>
+
+                        <div class="flex items-center justify-end gap-2 pt-2">
+                            <button onclick="closeImportModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">ยกเลิก</button>
+                            <button onclick="processPastedData()" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700 transition shadow-sm">
+                                <i class="fa-solid fa-check"></i>
+                                <span>ประมวลผลข้อมูล</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. ข้อมูลตัวอย่างโครงการ (Default Mock Data) สำหรับแสดงผลทันทีที่เปิดหน้าเว็บ
+        // =========================================================================
+        const DEFAULT_PROJECTS = [
+            { id: 'PRJ-2569-01', name: 'โครงการพัฒนาระบบชลประทานอัจฉริยะและแก้มลิง', region: 'ภาคเหนือ', budget: 4500000, spent: 4350000, progress: 100, status: 'แล้วเสร็จ', owner: 'นายธนากร วงศ์สุวรรณ' },
+            { id: 'PRJ-2569-02', name: 'โครงการยกระดับศูนย์บริการดิจิทัลชุมชน 5G', region: 'กรุงเทพฯ และปริมณฑล', budget: 6200000, spent: 4800000, progress: 82, status: 'กำลังดำเนินการ', owner: 'น.ส.กัญญารัตน์ ศรีสุข' },
+            { id: 'PRJ-2569-03', name: 'โครงการส่งเสริมเกษตรอินทรีย์และแปรรูปสมุนไพรครบวงจร', region: 'ภาคตะวันออกเฉียงเหนือ', budget: 3800000, spent: 3800000, progress: 100, status: 'แล้วเสร็จ', owner: 'นายสมศักดิ์ มั่นคง' },
+            { id: 'PRJ-2569-04', name: 'โครงการปรับปรุงท่าเทียบเรือและระบบขนส่งทางน้ำสีเขียว', region: 'ภาคใต้', budget: 8500000, spent: 3900000, progress: 45, status: 'ล่าช้า', owner: 'นายวรพล รัตนโชติ' },
+            { id: 'PRJ-2569-05', name: 'โครงการติดตั้งระบบพลังงานแสงอาทิตย์ในโรงพยาบาลชุมชน', region: 'ภาคกลาง', budget: 5400000, spent: 4100000, progress: 78, status: 'กำลังดำเนินการ', owner: 'นางสุดาพร เจริญกิจ' },
+            { id: 'PRJ-2569-06', name: 'โครงการพัฒนาแหล่งท่องเที่ยวเชิงนิเวศและเส้นทางศึกษาธรรมชาติ', region: 'ภาคเหนือ', budget: 2900000, spent: 2850000, progress: 100, status: 'แล้วเสร็จ', owner: 'น.ส.ปิยะธิดา แก้วใส' },
+            { id: 'PRJ-2569-07', name: 'โครงการสร้างศูนย์เรียนรู้เทคโนโลยีหุ่นยนต์และระบบอัตโนมัติ', region: 'ภาคกลาง', budget: 7100000, spent: 1200000, progress: 20, status: 'รอดำเนินการ', owner: 'ดร.นพดล พงศ์ไพบูลย์' },
+            { id: 'PRJ-2569-08', name: 'โครงการแก้ไขปัญหาภัยแล้งและขุดลอกคลองส่งน้ำสายหลัก', region: 'ภาคตะวันออกเฉียงเหนือ', budget: 4900000, spent: 2600000, progress: 52, status: 'ล่าช้า', owner: 'นายเกรียงไกร ชัยชนะ' },
+            { id: 'PRJ-2569-09', name: 'โครงการพัฒนาระบบขนส่งมวลชนเชื่อมต่อรถไฟฟ้าสายสีม่วง', region: 'กรุงเทพฯ และปริมณฑล', budget: 9200000, spent: 7500000, progress: 88, status: 'กำลังดำเนินการ', owner: 'นายภานุวัฒน์ เลิศล้ำ' },
+            { id: 'PRJ-2569-10', name: 'โครงการอนุรักษ์ปะการังและฟื้นฟูทรัพยากรทางทะเล', region: 'ภาคใต้', budget: 3100000, spent: 3100000, progress: 100, status: 'แล้วเสร็จ', owner: 'น.ส.อรุณี ทะเลงาม' },
+            { id: 'PRJ-2569-11', name: 'โครงการพัฒนาแพลตฟอร์มตลาดกลางสินค้าเกษตรออนไลน์', region: 'ภาคกลาง', budget: 2600000, spent: 1950000, progress: 75, status: 'กำลังดำเนินการ', owner: 'นายศุภชัย ดิจิทัล' },
+            { id: 'PRJ-2569-12', name: 'โครงการก่อสร้างศูนย์พักพิงและป้องกันอุทกภัยชุมชน', region: 'ภาคใต้', budget: 4200000, spent: 500000, progress: 15, status: 'รอดำเนินการ', owner: 'นายสุรศักดิ์ ภักดี' }
+        ];
+
+        // ตัวแปรจัดเก็บสถานะข้อมูล (Application State)
+        let allProjects = [...DEFAULT_PROJECTS];
+        let filteredProjects = [...allProjects];
+        let sortConfig = { key: null, direction: 'asc' }; // 'budget' | 'spent' | 'progress'
+        let statusChartInstance = null;
+        let regionChartInstance = null;
+
+        // =========================================================================
+        // 2. การเริ่มต้นทำงาน (Initialization)
+        // =========================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            populateRegionDropdown();
+            applyFilters();
+        });
+
+        // =========================================================================
+        // 3. ฟังก์ชันจัดการตัวกรองและการค้นหา (Search & Filtering)
+        // =========================================================================
+        function populateRegionDropdown() {
+            const regionSelect = document.getElementById('regionFilter');
+            const currentVal = regionSelect.value;
+            
+            // ดึงรายชื่อพื้นที่ที่ไม่ซ้ำกันจากข้อมูลทั้งหมด
+            const regions = [...new Set(allProjects.map(p => p.region).filter(Boolean))].sort();
+            
+            regionSelect.innerHTML = '<option value="ALL">พื้นที่โครงการ: ทั้งหมด</option>';
+            regions.forEach(region => {
+                const option = document.createElement('option');
+                option.value = region;
+                option.textContent = region;
+                regionSelect.appendChild(option);
+            });
+
+            if (regions.includes(currentVal)) {
+                regionSelect.value = currentVal;
+            }
+        }
+
+        function applyFilters() {
+            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            const statusFilter = document.getElementById('statusFilter').value;
+            const regionFilter = document.getElementById('regionFilter').value;
+
+            filteredProjects = allProjects.filter(project => {
+                // กรองตามคำค้นหา (ชื่อโครงการ, รหัส, ผู้รับผิดชอบ, พื้นที่)
+                const matchesSearch = !searchTerm || 
+                    (project.id && project.id.toLowerCase().includes(searchTerm)) ||
+                    (project.name && project.name.toLowerCase().includes(searchTerm)) ||
+                    (project.owner && project.owner.toLowerCase().includes(searchTerm)) ||
+                    (project.region && project.region.toLowerCase().includes(searchTerm));
+
+                // กรองตามสถานะงาน
+                const matchesStatus = statusFilter === 'ALL' || project.status === statusFilter;
+
+                // กรองตามพื้นที่โครงการ
+                const matchesRegion = regionFilter === 'ALL' || project.region === regionFilter;
+
+                return matchesSearch && matchesStatus && matchesRegion;
+            });
+
+            // เรียงลำดับข้อมูลหากมีการเลือก Sort ไว้
+            if (sortConfig.key) {
+                sortFilteredData();
+            }
+
+            // อัปเดตส่วนแสดงผลทั้งหมด
+            updateKPICards(filteredProjects);
+            renderCharts(filteredProjects);
+            renderTable(filteredProjects);
+        }
+
+        function resetFilters() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('statusFilter').value = 'ALL';
+            document.getElementById('regionFilter').value = 'ALL';
+            sortConfig = { key: null, direction: 'asc' };
+            updateSortIcons();
+            applyFilters();
+            showToast('ล้างตัวกรองข้อมูลทั้งหมดแล้ว', 'info');
+        }
+
+        // =========================================================================
+        // 4. การอัปเดตการ์ดสรุปยอดรวม (KPI Summary Cards)
+        // =========================================================================
+        function updateKPICards(data) {
+            const totalProjects = data.length;
+            const totalBudget = data.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
+            const totalSpent = data.reduce((sum, p) => sum + (Number(p.spent) || 0), 0);
+            
+            // คำนวณ % การเบิกจ่าย
+            const spentPercent = totalBudget > 0 ? ((totalSpent / totalBudget) * 100) : 0;
+
+            // คำนวณความคืบหน้าเฉลี่ยรวม
+            const avgProgress = totalProjects > 0 
+                ? (data.reduce((sum, p) => sum + (Number(p.progress) || 0), 0) / totalProjects) 
+                : 0;
+
+            // นับจำนวนแยกตามสถานะ
+            const completedCount = data.filter(p => p.status === 'แล้วเสร็จ').length;
+            const inProgressCount = data.filter(p => p.status === 'กำลังดำเนินการ').length;
+            const delayedCount = data.filter(p => p.status === 'ล่าช้า').length;
+            const pendingCount = data.filter(p => p.status === 'รอดำเนินการ').length;
+            const completionRate = totalProjects > 0 ? ((completedCount / totalProjects) * 100) : 0;
+
+            // อัปเดต DOM
+            document.getElementById('kpiTotalBudget').textContent = formatCurrency(totalBudget);
+            document.getElementById('kpiActualSpent').textContent = formatCurrency(totalSpent);
+            document.getElementById('kpiSpentPercentBadge').textContent = `${spentPercent.toFixed(1)}%`;
+            document.getElementById('kpiSpentBar').style.width = `${Math.min(spentPercent, 100)}%`;
+
+            document.getElementById('kpiAvgProgress').textContent = `${avgProgress.toFixed(1)}%`;
+            document.getElementById('kpiProgressBar').style.width = `${Math.min(avgProgress, 100)}%`;
+            
+            const progressLabelEl = document.getElementById('kpiProgressLabel');
+            if (avgProgress >= 80) {
+                progressLabelEl.textContent = 'คืบหน้าดีมาก';
+                progressLabelEl.className = 'font-medium text-emerald-600';
+            } else if (avgProgress >= 50) {
+                progressLabelEl.textContent = 'ดำเนินการตามแผน';
+                progressLabelEl.className = 'font-medium text-sky-600';
+            } else {
+                progressLabelEl.textContent = 'ต้องเร่งรัดติดตาม';
+                progressLabelEl.className = 'font-medium text-amber-600';
+            }
+
+            document.getElementById('kpiCompletedCount').textContent = completedCount;
+            document.getElementById('kpiTotalCount').textContent = totalProjects;
+            document.getElementById('kpiCompletionRate').textContent = `${completionRate.toFixed(1)}%`;
+
+            document.getElementById('kpiInProgressCount').textContent = inProgressCount;
+            document.getElementById('kpiDelayedPendingCount').textContent = delayedCount + pendingCount;
+            document.getElementById('kpiDelayedOnly').textContent = delayedCount;
+            document.getElementById('kpiPendingOnly').textContent = pendingCount;
+        }
+
+        // =========================================================================
+        // 5. การสร้างกราฟวิเคราะห์ข้อมูลแบบ Interactive (Chart.js)
+        // =========================================================================
+        function renderCharts(data) {
+            renderStatusDoughnutChart(data);
+            renderRegionBarChart(data);
+        }
+
+        function renderStatusDoughnutChart(data) {
+            const ctx = document.getElementById('statusChart').getContext('2d');
+            
+            const statusLabels = ['แล้วเสร็จ', 'กำลังดำเนินการ', 'รอดำเนินการ', 'ล่าช้า'];
+            const statusColors = [
+                '#10b981', // Emerald-500 (แล้วเสร็จ)
+                '#f59e0b', // Amber-500 (กำลังดำเนินการ)
+                '#64748b', // Slate-500 (รอดำเนินการ)
+                '#f43f5e'  // Rose-500 (ล่าช้า)
+            ];
+
+            const counts = statusLabels.map(label => data.filter(p => p.status === label).length);
+
+            if (statusChartInstance) {
+                statusChartInstance.destroy();
+            }
+
+            statusChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: statusLabels,
+                    datasets: [{
+                        data: counts,
+                        backgroundColor: statusColors,
+                        borderWidth: 2,
+                        borderColor: '#ffffff',
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '65%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                font: { family: 'Prompt', size: 12 },
+                                padding: 16,
+                                usePointStyle: true,
+                                pointStyle: 'circle'
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            titleFont: { family: 'Prompt', size: 13 },
+                            bodyFont: { family: 'Prompt', size: 12 },
+                            padding: 10,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: function(context) {
+                                    const value = context.raw || 0;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const pct = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                                    return ` ${context.label}: ${value} โครงการ (${pct}%)`;
+                                }
+                            }
+                        }
+                    },
+                    onClick: (event, elements) => {
+                        if (elements.length > 0) {
+                            const clickedIndex = elements[0].index;
+                            const selectedStatus = statusLabels[clickedIndex];
+                            const statusSelect = document.getElementById('statusFilter');
+                            
+                            // สลับการกรอง: ถ้าเลือกสถานะเดิมอยู่แล้ว ให้รีเซ็ตกลับเป็นทั้งหมด
+                            if (statusSelect.value === selectedStatus) {
+                                statusSelect.value = 'ALL';
+                                showToast('แสดงสถานะโครงการทั้งหมด', 'info');
+                            } else {
+                                statusSelect.value = selectedStatus;
+                                showToast(`กรองข้อมูลเฉพาะสถานะ: "${selectedStatus}"`, 'info');
+                            }
+                            applyFilters();
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderRegionBarChart(data) {
+            const ctx = document.getElementById('regionChart').getContext('2d');
+            
+            // จัดกลุ่มข้อมูลตามพื้นที่โครงการ
+            const regionMap = {};
+            data.forEach(p => {
+                const reg = p.region || 'ไม่ระบุพื้นที่';
+                if (!regionMap[reg]) {
+                    regionMap[reg] = { budget: 0, spent: 0, progressSum: 0, count: 0 };
+                }
+                regionMap[reg].budget += Number(p.budget) || 0;
+                regionMap[reg].spent += Number(p.spent) || 0;
+                regionMap[reg].progressSum += Number(p.progress) || 0;
+                regionMap[reg].count += 1;
+            });
+
+            const labels = Object.keys(regionMap);
+            const budgetData = labels.map(r => regionMap[r].budget);
+            const spentData = labels.map(r => regionMap[r].spent);
+            const avgProgressData = labels.map(r => regionMap[r].count > 0 ? (regionMap[r].progressSum / regionMap[r].count).toFixed(1) : 0);
+
+            if (regionChartInstance) {
+                regionChartInstance.destroy();
+            }
+
+            regionChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'งบประมาณจัดสรร (บาท)',
+                            data: budgetData,
+                            backgroundColor: '#6366f1', // Indigo-500
+                            borderRadius: 6,
+                            barPercentage: 0.65,
+                            categoryPercentage: 0.7,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'เบิกจ่ายจริง (บาท)',
+                            data: spentData,
+                            backgroundColor: '#10b981', // Emerald-500
+                            borderRadius: 6,
+                            barPercentage: 0.65,
+                            categoryPercentage: 0.7,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'ความคืบหน้าเฉลี่ย (%)',
+                            data: avgProgressData,
+                            type: 'line',
+                            borderColor: '#f59e0b', // Amber-500
+                            backgroundColor: '#f59e0b',
+                            borderWidth: 2.5,
+                            pointRadius: 4,
+                            pointHoverRadius: 6,
+                            tension: 0.3,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            titleFont: { family: 'Prompt', size: 13 },
+                            bodyFont: { family: 'Prompt', size: 12 },
+                            padding: 10,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: function(context) {
+                                    if (context.dataset.yAxisID === 'y1') {
+                                        return ` ${context.dataset.label}: ${context.raw}%`;
+                                    }
+                                    return ` ${context.dataset.label}: ${formatCurrency(context.raw)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                font: { family: 'Prompt', size: 11 },
+                                color: '#475569'
+                            }
+                        },
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                font: { family: 'Prompt', size: 11 },
+                                color: '#64748b',
+                                callback: function(value) {
+                                    if (value >= 1000000) return (value / 1000000).toFixed(1) + 'M';
+                                    if (value >= 1000) return (value / 1000).toFixed(0) + 'K';
+                                    return value;
+                                }
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            min: 0,
+                            max: 100,
+                            grid: { drawOnChartArea: false },
+                            ticks: {
+                                font: { family: 'Prompt', size: 11 },
+                                color: '#d97706',
+                                callback: function(value) {
+                                    return value + '%';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // =========================================================================
+        // 6. การแสดงผลตารางและการเรียงลำดับ (Table Rendering & Sorting)
+        // =========================================================================
+        function toggleSort(key) {
+            if (sortConfig.key === key) {
+                sortConfig.direction = sortConfig.direction === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortConfig.key = key;
+                sortConfig.direction = 'desc'; // เริ่มต้นเรียงจากมากไปน้อยสำหรับตัวเลข
+            }
+            updateSortIcons();
+            sortFilteredData();
+            renderTable(filteredProjects);
+        }
+
+        function sortFilteredData() {
+            const { key, direction } = sortConfig;
+            if (!key) return;
+
+            filteredProjects.sort((a, b) => {
+                const valA = Number(a[key]) || 0;
+                const valB = Number(b[key]) || 0;
+                return direction === 'asc' ? valA - valB : valB - valA;
+            });
+        }
+
+        function updateSortIcons() {
+            ['budget', 'spent', 'progress'].forEach(col => {
+                const icon = document.getElementById(`sortIcon-${col}`);
+                if (!icon) return;
+                if (sortConfig.key === col) {
+                    icon.className = sortConfig.direction === 'asc' 
+                        ? 'fa-solid fa-sort-up text-indigo-600' 
+                        : 'fa-solid fa-sort-down text-indigo-600';
+                } else {
+                    icon.className = 'fa-solid fa-sort text-slate-400 group-hover:text-indigo-600';
+                }
+            });
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('projectTableBody');
+            const emptyState = document.getElementById('emptyState');
+            const countBadge = document.getElementById('filteredCountBadge');
+
+            countBadge.textContent = `${data.length} รายการ`;
+
+            if (data.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = data.map(project => {
+                const progress = Math.min(Math.max(Number(project.progress) || 0, 0), 100);
+                const statusBadge = getStatusBadgeHTML(project.status);
+                const progressColor = getProgressColorClass(progress, project.status);
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition-colors">
+                        <td class="py-3.5 px-4 whitespace-nowrap font-medium text-indigo-600 text-xs sm:text-sm">
+                            ${escapeHTML(project.id)}
+                        </td>
+                        <td class="py-3.5 px-4 font-medium text-slate-800">
+                            ${escapeHTML(project.name)}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 text-slate-700">
+                                <i class="fa-solid fa-location-dot text-slate-400 text-[10px]"></i>
+                                ${escapeHTML(project.region)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-right font-medium text-slate-800">
+                            ${formatNumber(project.budget)}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-right text-slate-600">
+                            ${formatNumber(project.spent)}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-full bg-slate-200/80 rounded-full h-2 overflow-hidden min-w-[70px]">
+                                    <div class="${progressColor} h-2 rounded-full transition-all duration-300" style="width: ${progress}%"></div>
+                                </div>
+                                <span class="text-xs font-semibold text-slate-700 w-10 text-right">${progress}%</span>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-center">
+                            ${statusBadge}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-slate-600 text-xs sm:text-sm">
+                            <div class="flex items-center gap-2">
+                                <div class="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold shrink-0">
+                                    ${escapeHTML((project.owner || '?').charAt(0))}
+                                </div>
+                                <span>${escapeHTML(project.owner)}</span>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function getStatusBadgeHTML(status) {
+            switch (status) {
+                case 'แล้วเสร็จ':
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>แล้วเสร็จ
+                            </span>`;
+                case 'กำลังดำเนินการ':
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>กำลังดำเนินการ
+                            </span>`;
+                case 'ล่าช้า':
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>ล่าช้า
+                            </span>`;
+                case 'รอดำเนินการ':
+                default:
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>รอดำเนินการ
+                            </span>`;
+            }
+        }
+
+        function getProgressColorClass(progress, status) {
+            if (status === 'ล่าช้า') return 'bg-rose-500';
+            if (status === 'แล้วเสร็จ' || progress === 100) return 'bg-emerald-500';
+            if (progress >= 50) return 'bg-indigo-600';
+            return 'bg-amber-500';
+        }
+
+        // =========================================================================
+        // 7. การนำเข้าข้อมูล (CSV / Excel / Google Sheet / Paste) & ส่งออก CSV
+        // =========================================================================
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+                    if (jsonData.length === 0) {
+                        showToast('ไม่พบข้อมูลในไฟล์ที่อัปโหลด', 'error');
+                        return;
+                    }
+
+                    const normalized = normalizeImportedData(jsonData);
+                    updateDashboardWithNewData(normalized, `ไฟล์: ${file.name}`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('เกิดข้อผิดพลาดในการอ่านไฟล์ กรุณาตรวจสอบรูปแบบไฟล์', 'error');
+                } finally {
+                    event.target.value = ''; // รีเซ็ต input เพื่อให้เลือกไฟล์เดิมซ้ำได้
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // แปลงชื่อคอลัมน์จากภาษาไทยหรืออังกฤษให้ตรงกับโครงสร้างระบบ
+        function normalizeImportedData(rows) {
+            return rows.map((row, index) => {
+                // ฟังก์ชันช่วยดึงค่าจากคีย์ที่เป็นไปได้หลายชื่อ
+                const getVal = (possibleKeys, fallback = '') => {
+                    for (let key of Object.keys(row)) {
+                        const cleanKey = key.trim().toLowerCase();
+                        if (possibleKeys.some(pk => cleanKey.includes(pk))) {
+                            return row[key];
+                        }
+                    }
+                    return fallback;
+                };
+
+                // แปลงค่าตัวเลข (ลบคอมม่า สัญลักษณ์เงิน หรือเครื่องหมาย %)
+                const parseNum = (val) => {
+                    if (typeof val === 'number') return val;
+                    if (!val) return 0;
+                    const cleaned = String(val).replace(/[^0-9.-]+/g, '');
+                    return parseFloat(cleaned) || 0;
+                };
+
+                const rawStatus = String(getVal(['สถานะ', 'status', 'state'], 'รอดำเนินการ')).trim();
+                let normalizedStatus = 'รอดำเนินการ';
+                if (rawStatus.includes('เสร็จ') || rawStatus.toLowerCase().includes('complete') || rawStatus.toLowerCase().includes('done')) {
+                    normalizedStatus = 'แล้วเสร็จ';
+                } else if (rawStatus.includes('กำลัง') || rawStatus.toLowerCase().includes('progress') || rawStatus.toLowerCase().includes('active')) {
+                    normalizedStatus = 'กำลังดำเนินการ';
+                } else if (rawStatus.includes('ล่าช้า') || rawStatus.includes('ช้า') || rawStatus.toLowerCase().includes('delay') || rawStatus.toLowerCase().includes('late')) {
+                    normalizedStatus = 'ล่าช้า';
+                }
+
+                let progressVal = parseNum(getVal(['คืบหน้า', 'progress', 'percent', '%'], 0));
+                // กรณีค่าใน Excel เป็นทศนิยมเช่น 0.85 แทน 85%
+                if (progressVal > 0 && progressVal <= 1 && String(getVal(['คืบหน้า', 'progress'], '')).includes('.')) {
+                    progressVal = Math.round(progressVal * 100);
+                }
+                if (normalizedStatus === 'แล้วเสร็จ' && progressVal === 0) progressVal = 100;
+
+                return {
+                    id: String(getVal(['รหัส', 'id', 'code'], `PRJ-${String(index + 1).padStart(3, '0')}`)).trim(),
+                    name: String(getVal(['ชื่อโครงการ', 'โครงการ', 'name', 'project', 'title'], `โครงการที่ ${index + 1}`)).trim(),
+                    region: String(getVal(['พื้นที่', 'ภาค', 'จังหวัด', 'region', 'area', 'location'], 'ไม่ระบุพื้นที่')).trim(),
+                    budget: parseNum(getVal(['งบประมาณ', 'งบ', 'budget', 'amount'], 0)),
+                    spent: parseNum(getVal(['เบิกจ่าย', 'ใช้จริง', 'จ่ายจริง', 'spent', 'actual'], 0)),
+                    progress: Math.min(Math.max(Math.round(progressVal), 0), 100),
+                    status: normalizedStatus,
+                    owner: String(getVal(['ผู้รับผิดชอบ', 'หัวหน้า', 'owner', 'manager', 'pic'], 'ไม่ระบุ')).trim()
+                };
+            }).filter(item => item.name && item.name !== '');
+        }
+
+        function updateDashboardWithNewData(newData, sourceLabel) {
+            if (!newData || newData.length === 0) {
+                showToast('ไม่พบข้อมูลโครงการที่ถูกต้อง กรุณาตรวจสอบหัวตาราง', 'error');
+                return;
+            }
+            allProjects = newData;
+            document.getElementById('dataSourceBadge').textContent = sourceLabel;
+            document.getElementById('dataSourceBadge').className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
+            
+            populateRegionDropdown();
+            resetFilters();
+            showToast(`นำเข้าข้อมูลสำเร็จ จำนวน ${newData.length} โครงการ`, 'success');
+        }
+
+        // ดึงข้อมูลจาก Google Sheet URL
+        async function fetchGoogleSheetData() {
+            const urlInput = document.getElementById('googleSheetUrlInput').value.trim();
+            if (!urlInput) {
+                showToast('กรุณาวางลิงก์ Google Sheet ก่อนกดดึงข้อมูล', 'error');
+                return;
+            }
+
+            // แปลงลิงก์ Google Sheet ทั่วไปให้เป็นลิงก์ Export CSV อัตโนมัติ
+            let csvUrl = urlInput;
+            const sheetIdMatch = urlInput.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+            if (sheetIdMatch && !urlInput.includes('output=csv') && !urlInput.includes('/export?format=csv')) {
+                const sheetId = sheetIdMatch[1];
+                const gidMatch = urlInput.match(/[#&?]gid=([0-9]+)/);
+                const gid = gidMatch ? gidMatch[1] : '0';
+                csvUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`;
+            }
+
+            const btn = document.getElementById('btnFetchGsheet');
+            const originalHTML = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>กำลังเชื่อมต่อ...</span>`;
+
+            try {
+                const response = await fetch(csvUrl);
+                if (!response.ok) throw new Error('ไม่สามารถเข้าถึงไฟล์ได้');
+                const csvText = await response.text();
+                
+                // ตรวจสอบว่าไม่ได้ติดหน้า Login ของ Google
+                if (csvText.trim().startsWith('<!DOCTYPE html>') || csvText.includes('accounts.google.com')) {
+                    throw new Error('ไฟล์ Google Sheet ยังไม่ได้เปิดสิทธิ์การเข้าถึงแบบสาธารณะ');
+                }
+
+                const workbook = XLSX.read(csvText, { type: 'string' });
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                const jsonData = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+                const normalized = normalizeImportedData(jsonData);
+                closeImportModal();
+                updateDashboardWithNewData(normalized, 'Google Sheet (Live)');
+            } catch (error) {
+                console.error(error);
+                showToast('ไม่สามารถดึงข้อมูลได้ กรุณาตรวจสอบว่าได้ตั้งค่าแชร์ Google Sheet เป็น "ทุกคนที่มีลิงก์" หรือ "เผยแพร่ไปยังเว็บ"', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalHTML;
+            }
+        }
+
+        // ประมวลผลข้อมูลที่คัดลอกมาวาง (Paste TSV/CSV)
+        function processPastedData() {
+            const rawText = document.getElementById('pasteDataTextarea').value.trim();
+            if (!rawText) {
+                showToast('กรุณาวางข้อมูลตารางในช่องข้อความก่อน', 'error');
+                return;
+            }
+
+            try {
+                const workbook = XLSX.read(rawText, { type: 'string' });
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                const jsonData = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+
+                const normalized = normalizeImportedData(jsonData);
+                closeImportModal();
+                document.getElementById('pasteDataTextarea').value = '';
+                updateDashboardWithNewData(normalized, 'ข้อมูลที่วาง (Pasted Data)');
+            } catch (err) {
+                console.error(err);
+                showToast('รูปแบบข้อมูลไม่ถูกต้อง กรุณาคัดลอกรวมหัวตารางมาวางอีกครั้ง', 'error');
+            }
+        }
+
+        // ดาวน์โหลดไฟล์ตัวอย่าง (Sample CSV Template)
+        function downloadSampleCSV() {
+            const headers = ['รหัสโครงการ', 'ชื่อโครงการ', 'พื้นที่โครงการ', 'งบประมาณ', 'เบิกจ่ายจริง', 'ความคืบหน้า', 'สถานะ', 'ผู้รับผิดชอบ'];
+            const rows = DEFAULT_PROJECTS.map(p => [
+                p.id, p.name, p.region, p.budget, p.spent, p.progress, p.status, p.owner
+            ]);
+
+            triggerCSVDownload([headers, ...rows], 'sample_project_budget_template.csv');
+            showToast('ดาวน์โหลดไฟล์ตัวอย่าง CSV เรียบร้อยแล้ว', 'success');
+        }
+
+        // ส่งออกข้อมูลที่กรองอยู่ในตารางเป็นไฟล์ CSV
+        function exportFilteredCSV() {
+            if (filteredProjects.length === 0) {
+                showToast('ไม่มีข้อมูลสำหรับส่งออก', 'error');
+                return;
+            }
+            const headers = ['รหัสโครงการ', 'ชื่อโครงการ', 'พื้นที่โครงการ', 'งบประมาณ', 'เบิกจ่ายจริง', 'ความคืบหน้า (%)', 'สถานะงาน', 'ผู้รับผิดชอบ'];
+            const rows = filteredProjects.map(p => [
+                p.id, p.name, p.region, p.budget, p.spent, p.progress, p.status, p.owner
+            ]);
+
+            const dateStr = new Date().toISOString().slice(0, 10);
+            triggerCSVDownload([headers, ...rows], `project_report_${dateStr}.csv`);
+            showToast(`ส่งออกข้อมูล ${filteredProjects.length} รายการเป็นไฟล์ CSV แล้ว`, 'success');
+        }
+
+        function triggerCSVDownload(rowsArray, filename) {
+            // เพิ่ม BOM (\uFEFF) เพื่อให้เปิดภาษาไทยใน Microsoft Excel ได้ถูกต้องไม่เป็นภาษาต่างดาว
+            const csvContent = '\uFEFF' + rowsArray.map(e => 
+                e.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')
+            ).join('\n');
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', filename);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        // =========================================================================
+        // 8. การจัดการ Modal และฟังก์ชันเสริม (Utilities)
+        // =========================================================================
+        function openImportModal() {
+            document.getElementById('importModal').classList.remove('hidden');
+        }
+
+        function closeImportModal() {
+            document.getElementById('importModal').classList.add('hidden');
+        }
+
+        function switchImportTab(tabName) {
+            const btnGsheet = document.getElementById('tabBtnGsheet');
+            const btnPaste = document.getElementById('tabBtnPaste');
+            const contentGsheet = document.getElementById('tabContentGsheet');
+            const contentPaste = document.getElementById('tabContentPaste');
+
+            if (tabName === 'gsheet') {
+                btnGsheet.className = 'flex-1 py-2 px-3 rounded-lg text-sm font-medium bg-white text-indigo-600 shadow-xs transition';
+                btnPaste.className = 'flex-1 py-2 px-3 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 transition';
+                contentGsheet.classList.remove('hidden');
+                contentPaste.classList.add('hidden');
+            } else {
+                btnPaste.className = 'flex-1 py-2 px-3 rounded-lg text-sm font-medium bg-white text-indigo-600 shadow-xs transition';
+                btnGsheet.className = 'flex-1 py-2 px-3 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 transition';
+                contentPaste.classList.remove('hidden');
+                contentGsheet.classList.add('hidden');
+            }
+        }
+
+        function formatCurrency(num) {
+            return '฿' + Number(num || 0).toLocaleString('th-TH', { maximumFractionDigits: 0 });
+        }
+
+        function formatNumber(num) {
+            return Number(num || 0).toLocaleString('th-TH', { maximumFractionDigits: 0 });
+        }
+
+        function escapeHTML(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            let bgClass = 'bg-slate-800 text-white';
+            let iconClass = 'fa-circle-info text-sky-400';
+            if (type === 'success') {
+                bgClass = 'bg-emerald-900 text-white';
+                iconClass = 'fa-circle-check text-emerald-400';
+            } else if (type === 'error') {
+                bgClass = 'bg-rose-900 text-white';
+                iconClass = 'fa-circle-exclamation text-rose-400';
+            }
+
+            toast.className = `${bgClass} px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-medium pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0 max-w-md`;
+            toast.innerHTML = `<i class="fa-solid ${iconClass} text-base shrink-0"></i><span>${escapeHTML(message)}</span>`;
+            
+            container.appendChild(toast);
+            
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
